@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>TankBot — AI idarə paneli</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #181b22; --panel2: #20242d; --text: #e8eaf0; --dim: #9aa1ad;
+    --accent: #4f8cff; --ok: #2fbf71; --warn: #f0a33a; --err: #ff5d5d; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: max(10px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); max-width: 720px; margin: 0 auto; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .3px; white-space: nowrap; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--panel2); color: var(--dim); white-space: nowrap; }
+  .pill.on { background: rgba(47,191,113,.18); color: var(--ok); }
+  .pill.busy { background: rgba(240,163,58,.18); color: var(--warn); }
+
+  .cam { position: relative; background: #000; border-radius: var(--radius); overflow: hidden; aspect-ratio: 4 / 3; }
+  .cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cam .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 14px; text-align: center; padding: 20px; }
+  .cam .overlay { position: absolute; left: 8px; bottom: 8px; right: 8px; font-size: 13px; background: rgba(0,0,0,.55);
+    padding: 6px 10px; border-radius: 10px; }
+
+  .row { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
+  .row > * { flex: 1; }
+  button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid #2c313c; border-radius: 12px;
+    padding: 12px 10px; min-height: 48px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  button:active { transform: scale(.98); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.stop { background: var(--err); border-color: var(--err); color: #fff; font-weight: 700; font-size: 20px; letter-spacing: 1px; }
+  button.listening { background: var(--ok); border-color: var(--ok); color: #fff; }
+  button:disabled { opacity: .5; }
+  .send-row textarea { flex: 1 1 auto; }
+  .send-row button { flex: 0 0 auto; padding: 0 16px; }
+  textarea, input, select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid #2c313c; border-radius: 12px;
+    padding: 10px 12px; width: 100%; }
+  textarea { resize: none; min-height: 48px; }
+  .checks { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; color: var(--dim); font-size: 14px; }
+  .checks label { display: flex; align-items: center; gap: 6px; }
+  .checks input { width: 18px; height: 18px; }
+
+  #log { margin-top: 12px; background: var(--panel); border-radius: var(--radius); padding: 8px 10px; height: 190px; overflow-y: auto; font-size: 14px; }
+  #log div { padding: 3px 0; border-bottom: 1px solid #22262e; word-wrap: break-word; }
+  #log .user { color: #cfe0ff; }
+  #log .bot { color: #b8f0cf; }
+  #log .sys { color: var(--dim); }
+  #log .err { color: var(--err); }
+  #log .act { color: var(--warn); font-family: ui-monospace, monospace; font-size: 12px; }
+
+  details { margin-top: 12px; background: var(--panel); border-radius: var(--radius); padding: 10px 12px; }
+  summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; max-width: 320px; margin-left: auto; margin-right: auto; }
+  .dpad button { min-height: 70px; font-size: 26px; }
+  .dpad .blank { visibility: hidden; }
+  .field { margin-top: 10px; }
+  .field label { display: block; font-size: 13px; color: var(--dim); margin-bottom: 4px; }
+  .hint { font-size: 12px; color: var(--dim); margin-top: 4px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .warnbox { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,93,93,.12); color: #ffb3b3; font-size: 14px; display: none; }
+  [hidden] { display: none !important; }
+  .modebar { display: flex; background: var(--panel); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 10px; }
+  .modebar button { flex: 1; min-height: 40px; padding: 8px; border: none; background: transparent; color: var(--dim); }
+  .modebar button.active { background: var(--panel2); color: var(--text); font-weight: 600; }
+  .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel { margin-top: 12px; background: var(--panel); border-radius: var(--radius); padding: 10px 12px; }
+  .simhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  #simStats { font-size: 12px; color: var(--dim); font-family: ui-monospace, monospace; }
+  #map { width: 100%; height: auto; display: block; margin-top: 8px; background: #12151b; border-radius: 10px; }
+  footer { margin-top: 14px; font-size: 12px; color: var(--dim); text-align: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🤖 TankBot</h1>
+  <div class="pills">
+    <span id="pillBle" class="pill">Robot: yox</span>
+    <span id="pillCam" class="pill">Kamera: bağlı</span>
+    <span id="pillAi" class="pill">AI: hazır</span>
+  </div>
+</header>
+
+<div class="modebar">
+  <button id="modeReal">🔵 Real robot</button>
+  <button id="modeSim">🧪 Simulyasiya</button>
+</div>
+
+<div id="envWarn" class="warnbox"></div>
+
+<div class="cam">
+  <video id="cam" autoplay playsinline muted></video>
+  <canvas id="view" width="512" height="384" hidden></canvas>
+  <div id="camEmpty" class="empty">Kamera bağlıdır.<br>Aşağıdan «Kameranı aç» düyməsini bas.</div>
+  <div id="overlay" class="overlay">Hazır</div>
+</div>
+
+<div class="row" id="connRow">
+  <button id="btnConnect" class="primary">🔗 Robota qoşul</button>
+  <button id="btnCam">📷 Kameranı aç</button>
+</div>
+
+<div class="row send-row">
+  <textarea id="cmdText" rows="1" placeholder="Əmr yaz, məs.: «topu tap»" enterkeyhint="send"></textarea>
+  <button id="btnSend" class="primary">➤</button>
+</div>
+
+<div class="row">
+  <button id="btnMic">🎤 Danış</button>
+  <button id="btnStop" class="stop">STOP</button>
+</div>
+
+<div class="checks">
+  <label><input type="checkbox" id="chkListen"> Daimi dinlə (oyandırma sözü ilə)</label>
+  <label><input type="checkbox" id="chkSpeak" checked> Səsli cavab</label>
+</div>
+
+<section id="simPanel" class="panel" hidden>
+  <div class="simhead"><b>🧪 Virtual robot — yuxarıdan</b><span id="simStats"></span></div>
+  <canvas id="map" width="640" height="480"></canvas>
+  <div class="row">
+    <select id="simSource">
+      <option value="virtual">Görüntü: virtual otaq (telefonu tərpətmə)</option>
+      <option value="camera">Görüntü: telefon kamerası (telefonu əlində apar)</option>
+    </select>
+  </div>
+  <div class="row">
+    <button id="simReset">↺ Başlanğıca qaytar</button>
+    <button id="simBall">🎲 Topu köçür</button>
+  </div>
+  <div class="checks"><label><input type="checkbox" id="simNoise"> Real həyat xətası (tırtıllar ±5% fərqli)</label></div>
+  <div class="hint" id="simHint"></div>
+</section>
+
+<div id="log"></div>
+
+<details id="manual">
+  <summary>🎮 Əl ilə idarə</summary>
+  <div class="hint">Düyməni basıb saxla — robot gedir, buraxanda dayanır.</div>
+  <div class="dpad">
+    <button class="blank" tabindex="-1"></button>
+    <button data-dir="fwd">⬆️</button>
+    <button class="blank" tabindex="-1"></button>
+    <button data-dir="left">⬅️</button>
+    <button data-dir="stop">⏹</button>
+    <button data-dir="right">➡️</button>
+    <button class="blank" tabindex="-1"></button>
+    <button data-dir="back">⬇️</button>
+    <button class="blank" tabindex="-1"></button>
+  </div>
+</details>
+
+<details id="settings">
+  <summary>⚙️ Ayarlar</summary>
+
+  <div class="field">
+    <label for="s_provider">AI provayderi</label>
+    <select id="s_provider" data-key="provider">
+      <option value="anthropic">Anthropic (Claude)</option>
+      <option value="openai">OpenAI-uyğun API (OpenAI, OpenRouter və s.)</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="s_apiKey">API açarı</label>
+    <input id="s_apiKey" data-key="apiKey" type="password" autocomplete="off" placeholder="sk-...">
+    <div class="hint">Açar yalnız bu telefonun brauzerində saxlanır. Onu heç vaxt GitHub-a yükləmə.</div>
+  </div>
+  <div class="field">
+    <label for="s_model">Model</label>
+    <input id="s_model" data-key="model" type="text" autocomplete="off" spellcheck="false">
+    <div class="hint">Claude üçün sürətli və ucuz seçim: <code>claude-haiku-5-5</code>. Şəkil (vision) dəstəkləyən model olmalıdır.</div>
+  </div>
+  <div class="grid2">
+    <div class="field">
+      <label for="s_effort">Düşünmə səviyyəsi (Claude)</label>
+      <select id="s_effort" data-key="effort">
+        <option value="low">low — ən sürətli</option>
+        <option value="medium">medium</option>
+        <option value="high">high</option>
+        <option value="">modelin defoltu</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="s_lang">Dil (səs və cavab)</label>
+      <select id="s_lang" data-key="lang">
+        <option value="az-AZ">Azərbaycan</option>
+        <option value="tr-TR">Türk</option>
+        <option value="en-US">English</option>
+        <option value="ru-RU">Русский</option>
+      </select>
+    </div>
+  </div>
+  <div class="field" id="baseUrlField">
+    <label for="s_baseUrl">Base URL (OpenAI-uyğun)</label>
+    <input id="s_baseUrl" data-key="baseUrl" type="url" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="grid2">
+    <div class="field">
+      <label for="s_wakeWord">Oyandırma sözü</label>
+      <input id="s_wakeWord" data-key="wakeWord" type="text" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="s_maxSteps">Maks. addım (bir tapşırıq)</label>
+      <input id="s_maxSteps" data-key="maxSteps" type="number" min="1" max="30" inputmode="numeric">
+    </div>
+  </div>
+
+  <h3 style="margin:16px 0 4px;font-size:15px">Kalibrləmə</h3>
+  <div class="grid2">
+    <div class="field">
+      <label for="s_speed">Düz sürət (60–255)</label>
+      <input id="s_speed" data-key="speed" type="number" min="60" max="255" inputmode="numeric">
+    </div>
+    <div class="field">
+      <label for="s_turnSpeed">Dönmə sürəti (60–255)</label>
+      <input id="s_turnSpeed" data-key="turnSpeed" type="number" min="60" max="255" inputmode="numeric">
+    </div>
+    <div class="field">
+      <label for="s_cmPerSec">Sürət: sm/saniyə</label>
+      <input id="s_cmPerSec" data-key="cmPerSec" type="number" min="1" max="200" inputmode="decimal">
+    </div>
+    <div class="field">
+      <label for="s_msPer90">90° dönmə müddəti (ms)</label>
+      <input id="s_msPer90" data-key="msPer90" type="number" min="100" max="3000" inputmode="numeric">
+    </div>
+  </div>
+  <div class="hint">«1 san irəli» bas, getdiyi məsafəni sm ilə ölç və «sm/saniyə»yə yaz. «90° sağa» bas: az dönürsə ms-i artır, çox dönürsə azalt.</div>
+  <div class="row">
+    <button id="calFwd">1 san irəli</button>
+    <button id="calRight">90° sağa</button>
+    <button id="calLeft">90° sola</button>
+  </div>
+  <div class="row">
+    <button id="btnPing">Bağlantını yoxla</button>
+    <button id="btnForgetKey">API açarını sil</button>
+  </div>
+</details>
+
+<footer>Robot avtomatik dayanır: hər hərəkət ən çox 3 saniyə, bağlantı qopsa — dərhal.<br>«dayan», «dur», «stop» desən, AI-ni gözləmədən dayanır.</footer>
+
+<canvas id="snap" hidden></canvas>
+
+<script>
+'use strict';
+
+// ====================== Sabitlər ======================
+const NUS_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // telefon -> robot (yazma)
+const NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // robot -> telefon (bildiriş)
+const MAX_CHUNK_MS = 2500;   // bir M əmrinin maksimum müddəti (firmware limiti 3000)
+const MAX_ACTIONS_PER_STEP = 3;
+const STOP_WORDS = ['dayan', 'dur', 'stop', 'saxla', 'durdur', 'стоп', 'стой'];
+const LANG_NAMES = { 'az-AZ': 'Azerbaijani', 'tr-TR': 'Turkish', 'en-US': 'English', 'ru-RU': 'Russian' };
+
+const DEFAULTS = {
+  provider: 'anthropic',
+  apiKey: '',
+  model: 'claude-haiku-5-5',
+  effort: 'low',
+  baseUrl: 'https://api.openai.com/v1',
+  lang: 'az-AZ',
+  wakeWord: 'robot',
+  maxSteps: 8,
+  speed: 180,
+  turnSpeed: 170,
+  cmPerSec: 25,
+  msPer90: 600,
+  mode: 'sim',           // 'real' = Bluetooth robot, 'sim' = virtual robot
+  simSource: 'virtual',  // 'virtual' = çəkilmiş otaq, 'camera' = telefon kamerası
+  simNoise: true,
+};
+const NUMERIC_KEYS = ['maxSteps', 'speed', 'turnSpeed', 'cmPerSec', 'msPer90'];
+
+const $ = (id) => document.getElementById(id);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const isSim = () => cfg.mode === 'sim';
+const isVirtualView = () => isSim() && cfg.simSource === 'virtual';
+const robotReady = () => isSim() || !!rxChar;
+
+// ====================== Ayarlar ======================
+function loadCfg() {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('tankbot_cfg') || '{}') };
+  } catch (e) {
+    return { ...DEFAULTS };
+  }
+}
+let cfg = loadCfg();
+function saveCfg() {
+  try { localStorage.setItem('tankbot_cfg', JSON.stringify(cfg)); } catch (e) { /* yaddaş əlçatmazdır */ }
+}
+
+function bindSettings() {
+  document.querySelectorAll('[data-key]').forEach((el) => {
+    const key = el.dataset.key;
+    el.value = cfg[key] ?? '';
+    const update = () => {
+      let v = el.value;
+      if (NUMERIC_KEYS.includes(key)) {
+        const n = Number(v);
+        v = Number.isFinite(n) && v !== '' ? n : DEFAULTS[key];
+      }
+      if (key === 'provider' && v !== cfg.provider) {
+        // Provayder dəyişəndə uyğun model nümunəsi qoy
+        if (v === 'anthropic' && !/^claude/i.test(cfg.model)) { cfg.model = DEFAULTS.model; $('s_model').value = cfg.model; }
+        if (v === 'openai' && /^claude/i.test(cfg.model)) { cfg.model = ''; $('s_model').value = ''; }
+      }
+      cfg[key] = v;
+      saveCfg();
+      refreshProviderFields();
+    };
+    el.addEventListener('change', update);
+    if (el.tagName === 'INPUT') el.addEventListener('input', update);
+  });
+  refreshProviderFields();
+}
+function refreshProviderFields() {
+  const isOpenAI = cfg.provider === 'openai';
+  $('baseUrlField').style.display = isOpenAI ? '' : 'none';
+  $('s_effort').disabled = isOpenAI;
+  $('s_model').placeholder = isOpenAI ? 'vision dəstəkləyən model adı' : 'claude-haiku-5-5';
+}
+
+// ====================== Log və status ======================
+function log(text, cls = 'sys') {
+  const box = $('log');
+  const d = document.createElement('div');
+  d.className = cls;
+  d.textContent = text;
+  box.appendChild(d);
+  while (box.children.length > 120) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+function setOverlay(text) { $('overlay').textContent = text; }
+function setPill(id, text, state) {
+  const p = $(id);
+  p.textContent = text;
+  p.classList.toggle('on', state === 'on');
+  p.classList.toggle('busy', state === 'busy');
+}
+
+// ====================== Bluetooth ======================
+let bleDevice = null;
+let rxChar = null;
+let writeChain = Promise.resolve(true);
+
+async function connectBle() {
+  if (!navigator.bluetooth) {
+    log('Bu brauzer Web Bluetooth-u dəstəkləmir. Android-də Chrome istifadə et.', 'err');
+    return;
+  }
+  try {
+    bleDevice = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'TankBot' }],
+      optionalServices: [NUS_SERVICE],
+    });
+    bleDevice.addEventListener('gattserverdisconnected', onBleDisconnected);
+    setPill('pillBle', 'Robot: qoşulur…', 'busy');
+    const server = await bleDevice.gatt.connect();
+    const service = await server.getPrimaryService(NUS_SERVICE);
+    rxChar = await service.getCharacteristic(NUS_RX);
+    try {
+      const tx = await service.getCharacteristic(NUS_TX);
+      await tx.startNotifications();
+      tx.addEventListener('characteristicvaluechanged', (e) => {
+        const msg = new TextDecoder().decode(e.target.value).trim();
+        if (msg === 'PONG') log('Robot cavab verdi: bağlantı qaydasındadır ✅', 'sys');
+      });
+    } catch (e) { /* bildirişlər vacib deyil */ }
+    setPill('pillBle', 'Robot: qoşulub', 'on');
+    $('btnConnect').textContent = '✅ Qoşulub';
+    log('Robota qoşuldum: ' + (bleDevice.name || 'TankBot'), 'sys');
+    keepAwake();
+  } catch (e) {
+    rxChar = null;
+    setPill('pillBle', 'Robot: yox', '');
+    if (e && e.name === 'NotFoundError') log('Cihaz seçilmədi.', 'sys');
+    else log('Bluetooth xətası: ' + (e && e.message ? e.message : e), 'err');
+  }
+}
+
+function onBleDisconnected() {
+  rxChar = null;
+  if (!isSim()) setPill('pillBle', 'Robot: bağlantı qopdu', '');
+  $('btnConnect').textContent = '🔗 Yenidən qoşul';
+  log('Robotla bağlantı qopdu. Robot özü dayandı.', 'err');
+  if (agentBusy && !isSim()) abortAgent('bağlantı qopdu');
+}
+
+// Əmrləri ardıcıl göndər (eyni anda iki BLE yazısı xəta verir)
+function sendLine(line) {
+  if (isSim()) { simReceive(line); return sleep(10).then(() => true); }
+  if (!rxChar) return Promise.resolve(false);
+  const data = new TextEncoder().encode(line + '\n');
+  const ch = rxChar;
+  writeChain = writeChain
+    .catch(() => false)
+    .then(() => (ch.writeValueWithResponse ? ch.writeValueWithResponse(data) : ch.writeValue(data)))
+    .then(() => true)
+    .catch((e) => { log('Göndərmə xətası: ' + e.message, 'err'); return false; });
+  return writeChain;
+}
+const sendMotor = (l, r, ms) => sendLine(`M ${Math.round(l)} ${Math.round(r)} ${Math.round(ms)}`);
+const sendStop = () => sendLine('S');
+
+// ====================== Kamera ======================
+let camStream = null;
+async function toggleCamera() {
+  if (camStream) {
+    camStream.getTracks().forEach((t) => t.stop());
+    camStream = null;
+    $('cam').srcObject = null;
+    $('camEmpty').style.display = '';
+    $('btnCam').textContent = '📷 Kameranı aç';
+    setPill('pillCam', 'Kamera: bağlı', '');
+    return;
+  }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false,
+    });
+    $('cam').srcObject = camStream;
+    $('camEmpty').style.display = 'none';
+    $('btnCam').textContent = '📷 Kameranı bağla';
+    setPill('pillCam', 'Kamera: açıq', 'on');
+    keepAwake();
+  } catch (e) {
+    camStream = null;
+    log('Kamera açılmadı: ' + (e && e.message ? e.message : e), 'err');
+  }
+}
+
+// Hazırkı kadrı 512 px enində JPEG (base64) kimi götür
+function grabFrame() {
+  if (isVirtualView()) {
+    renderView();
+    return $('view').toDataURL('image/jpeg', 0.75).split(',')[1];
+  }
+  const v = $('cam');
+  if (!camStream || !v.videoWidth) return null;
+  const w = 512;
+  const h = Math.round((v.videoHeight * w) / v.videoWidth);
+  const c = $('snap');
+  c.width = w;
+  c.height = h;
+  c.getContext('2d').drawImage(v, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', 0.7).split(',')[1];
+}
+
+// ====================== Ekranın sönməməsi ======================
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (e) { /* dəstəklənmir */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') keepAwake();
+  else if (agentBusy || manualTimer) { emergencyStop('səhifə arxa plana keçdi'); }
+});
+
+// ====================== Hərəkətlərin motor əmrlərinə çevrilməsi ======================
+// AI yüksək səviyyəli hərəkət qaytarır, telefon onu kalibrləməyə görə {l, r, ms}-ə çevirir.
+function planMotor(a) {
+  const t = String((a && a.type) || '').toLowerCase();
+  const sp = clamp(Number(cfg.speed) || DEFAULTS.speed, 60, 255);
+  const ts = clamp(Number(cfg.turnSpeed) || DEFAULTS.turnSpeed, 60, 255);
+  const cps = Math.max(1, Number(cfg.cmPerSec) || DEFAULTS.cmPerSec);
+  const per90 = clamp(Number(cfg.msPer90) || DEFAULTS.msPer90, 100, 3000);
+
+  if (t === 'forward' || t === 'backward' || t === 'back') {
+    const fwd = t === 'forward';
+    const maxCm = fwd ? 60 : 40;
+    const cm = Number(a.cm);
+    const ms = Number.isFinite(cm)
+      ? (clamp(cm, 0, maxCm) / cps) * 1000
+      : clamp(Number(a.ms) || 0, 0, (maxCm / cps) * 1000);
+    const dir = fwd ? 1 : -1;
+    return { l: dir * sp, r: dir * sp, ms: Math.round(ms) };
+  }
+  if (t === 'turn' || t === 'left' || t === 'right') {
+    let deg = Number(a.deg);
+    if (!Number.isFinite(deg)) deg = 0;
+    if (t === 'left') deg = -Math.abs(deg || 90);
+    if (t === 'right') deg = Math.abs(deg || 90);
+    deg = clamp(deg, -180, 180);
+    const ms = Math.round((Math.abs(deg) / 90) * per90);
+    // Müsbət = sağa (saat əqrəbi): sol tırtıl irəli, sağ tırtıl geri
+    return deg >= 0 ? { l: ts, r: -ts, ms } : { l: -ts, r: ts, ms };
+  }
+  if (t === 'wait') {
+    return { l: 0, r: 0, ms: Math.round(clamp(Number(a.ms) || 500, 0, 3000)) };
+  }
+  return null; // stop və ya naməlum
+}
+
+function describeAction(a) {
+  const t = String((a && a.type) || '').toLowerCase();
+  if (t === 'forward') return `irəli ${a.cm ?? '?'} sm`;
+  if (t === 'backward' || t === 'back') return `geri ${a.cm ?? '?'} sm`;
+  if (t === 'turn') return `dön ${a.deg ?? '?'}°`;
+  if (t === 'left') return `sola ${a.deg ?? 90}°`;
+  if (t === 'right') return `sağa ${a.deg ?? 90}°`;
+  if (t === 'wait') return `gözlə ${a.ms ?? 500} ms`;
+  if (t === 'stop') return 'dayan';
+  return 'naməlum: ' + JSON.stringify(a);
+}
+
+// Dayandırıla bilən gözləmə
+async function waitMs(ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (abortFlag || (isSim() && sim.bumped)) return false;
+    await sleep(Math.min(50, end - Date.now()));
+  }
+  return !abortFlag && !(isSim() && sim.bumped);
+}
+
+async function executeAction(a) {
+  const plan = planMotor(a);
+  log('→ ' + describeAction(a), 'act');
+  if (!plan) { await sendStop(); return; }
+  if (!robotReady()) throw new Error('Robot qoşulmayıb');
+  if (plan.l === 0 && plan.r === 0) {
+    await sendStop();
+    await waitMs(plan.ms);
+    return;
+  }
+  let remaining = plan.ms;
+  while (remaining > 30 && !abortFlag) {
+    const chunk = Math.min(remaining, MAX_CHUNK_MS);
+    const ok = await sendMotor(plan.l, plan.r, chunk);
+    if (!ok) throw new Error('Əmr robota çatmadı');
+    if (!(await waitMs(chunk + 80))) break;
+    remaining -= chunk;
+  }
+}
+
+// ====================== LLM ======================
+function systemPrompt() {
+  const lang = LANG_NAMES[cfg.lang] || 'the user\'s language';
+  return `You are the brain of a small tracked (tank-drive) robot. An Android phone is mounted on it; its rear camera looks forward in the driving direction, about 10-15 cm above the floor. Each turn you receive the user's task, the steps you already took, and the latest camera image.
+
+Respond with ONLY one JSON object (no markdown, no other text):
+{"say": string, "actions": array, "done": boolean}
+
+"say": a short message for the user in ${lang}, at most 2 sentences. Use "" if there is nothing useful to say on this step.
+"actions": 0 to 3 actions, executed in order:
+  {"type":"forward","cm":N}    drive straight ahead N cm (1-60)
+  {"type":"backward","cm":N}   reverse N cm (1-40)
+  {"type":"turn","deg":N}      rotate in place; positive = right (clockwise), negative = left; -180..180
+  {"type":"wait","ms":N}       pause N ms (100-3000)
+"done": true when the task is complete, impossible, unsafe, or needs no movement (for example a question about what you see). Otherwise false; you will then get a new image after the actions run.
+
+Rules:
+- Move in small steps and look again. If anything is ahead of you, go at most 30 cm forward per step.
+- If a wall, obstacle, person or pet is close in front (large in the lower half of the image), do not drive forward: turn or back up.
+- To search for something you can't see, turn about 45 degrees per step.
+- Distances and angles are approximate; correct your course using the next image.
+- If the image is black, very blurry or missing, say so and set "done": true.
+- Only describe what you can actually see.${isVirtualView() ? '\n\nNote: this is a simulation. The image is a simple rendered 3D room; the floor tiles are 50 x 50 cm squares, which you can use to judge distances.' : ''}`;
+}
+
+let currentAbort = null;
+
+async function askLLM(task, history, imageB64, step) {
+  if (!cfg.apiKey) throw new Error('API açarı yoxdur — Ayarlar bölməsinə əlavə et.');
+  if (!cfg.model) throw new Error('Model adı boşdur — Ayarlar bölməsinə yaz.');
+
+  const userText =
+    `Task: "${task}"\n` +
+    `Step ${step} of at most ${cfg.maxSteps}.\n` +
+    `Steps so far: ${history.length ? JSON.stringify(history) : 'none'}` +
+    (imageB64 ? '' : '\n(No camera image is available.)');
+
+  currentAbort = new AbortController();
+  const timer = setTimeout(() => currentAbort && currentAbort.abort(), 45000);
+  try {
+    let text = '';
+    if (cfg.provider === 'anthropic') {
+      const content = [];
+      if (imageB64) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imageB64 } });
+      content.push({ type: 'text', text: userText });
+      const body = {
+        model: cfg.model,
+        max_tokens: 2000,           // düşünmə də bu limitə daxildir
+        system: systemPrompt(),
+        messages: [{ role: 'user', content }],
+      };
+      if (cfg.effort) body.output_config = { effort: cfg.effort };
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': cfg.apiKey,
+          'anthropic-version': '2026-10-21',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        body: JSON.stringify(body),
+        signal: currentAbort.signal,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error('Claude API: ' + ((j.error && j.error.message) || r.status));
+      text = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+      if (!text && j.stop_reason === 'max_tokens') throw new Error('Cavab yarımçıq qaldı (max_tokens). Düşünmə səviyyəsini «low» et.');
+    } else {
+      const content = [{ type: 'text', text: userText }];
+      if (imageB64) content.push({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + imageB64 } });
+      const base = String(cfg.baseUrl || '').replace(/\/+$/, '');
+      const r = await fetch(base + '/chat/completions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.apiKey },
+        body: JSON.stringify({
+          model: cfg.model,
+          messages: [
+            { role: 'system', content: systemPrompt() },
+            { role: 'user', content },
+          ],
+        }),
+        signal: currentAbort.signal,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error('API: ' + ((j.error && j.error.message) || r.status));
+      const msg = j.choices && j.choices[0] && j.choices[0].message;
+      const c = msg && msg.content;
+      text = Array.isArray(c) ? c.map((p) => p.text || '').join('') : String(c || '');
+    }
+    return parseReply(text);
+  } finally {
+    clearTimeout(timer);
+    currentAbort = null;
+  }
+}
+
+// Modelin cavabından JSON-u çıxar (```json ... ``` içində olsa belə)
+function parseReply(text) {
+  const s = String(text || '');
+  const start = s.indexOf('{');
+  const end = s.lastIndexOf('}');
+  if (start < 0 || end <= start) return { say: s.trim().slice(0, 300), actions: [], done: true };
+  try {
+    const obj = JSON.parse(s.slice(start, end + 1));
+    return {
+      say: typeof obj.say === 'string' ? obj.say : '',
+      actions: Array.isArray(obj.actions) ? obj.actions.slice(0, MAX_ACTIONS_PER_STEP) : [],
+      done: obj.done === true,
+    };
+  } catch (e) {
+    return { say: '', actions: [], done: true, parseError: true };
+  }
+}
+
+// ====================== Agent dövrü ======================
+let agentBusy = false;
+let abortFlag = false;
+
+async function runTask(task) {
+  task = String(task || '').trim();
+  if (!task) return;
+  if (agentBusy) { log('Robot hazırda tapşırıq icra edir. Əvvəlcə STOP bas.', 'err'); return; }
+
+  agentBusy = true;
+  abortFlag = false;
+  setPill('pillAi', 'AI: işləyir', 'busy');
+  log('Sən: ' + task, 'user');
+  const history = [];
+  try {
+    if (!camStream && !isVirtualView()) log('Kamera bağlıdır — AI görmədən cavab verəcək.', 'sys');
+    const max = clamp(Number(cfg.maxSteps) || DEFAULTS.maxSteps, 1, 30);
+    for (let step = 1; step <= max && !abortFlag; step++) {
+      setOverlay(`Addım ${step}/${max}: baxır və düşünür…`);
+      const img = grabFrame();
+      const reply = await askLLM(task, history, img, step);
+      if (abortFlag) break;
+      if (reply.parseError) log('AI cavabı oxunmadı, tapşırıq dayandırıldı.', 'err');
+      if (reply.say) { log('Robot: ' + reply.say, 'bot'); speak(reply.say); }
+
+      if (reply.actions.length && !robotReady()) {
+        log('Robot qoşulmayıb — hərəkətlər icra olunmadı.', 'err');
+        break;
+      }
+      if (isSim()) sim.bumped = false;
+      const humanMode = isSim() && cfg.simSource === 'camera';
+      for (const a of reply.actions) {
+        if (abortFlag || (isSim() && sim.bumped)) break;
+        setOverlay(`Addım ${step}/${max}: ${humanMode ? '👉 telefonu apar — ' : ''}${describeAction(a)}`);
+        if (humanMode && navigator.vibrate) navigator.vibrate(80);
+        await executeAction(a);
+      }
+      const entry = { step, said: reply.say, actions: reply.actions };
+      if (isSim() && sim.bumped) entry.result = 'bumped into an obstacle and stopped early';
+      history.push(entry);
+      if (reply.done || reply.actions.length === 0) break;
+      if (step === max) log(`Maksimum addım sayına (${max}) çatdı.`, 'sys');
+    }
+  } catch (e) {
+    if (!abortFlag) log('Xəta: ' + (e && e.message ? e.message : e), 'err');
+  } finally {
+    await sendStop();
+    agentBusy = false;
+    setPill('pillAi', 'AI: hazır', '');
+    setOverlay(abortFlag ? 'Dayandırıldı' : 'Hazır');
+  }
+}
+
+function abortAgent(reason) {
+  abortFlag = true;
+  if (currentAbort) currentAbort.abort();
+  if (reason) log('Dayandırıldı: ' + reason, 'err');
+}
+
+function emergencyStop(reason) {
+  stopManual(false);
+  if (agentBusy) abortAgent(reason || 'STOP');
+  else log('STOP', 'err');
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  sendStop();
+  setOverlay('Dayandırıldı');
+}
+
+// ====================== Səs: tanıma və danışma ======================
+function normalizeWords(text) {
+  return String(text || '').toLocaleLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+}
+
+// İş gedəndə istənilən dayan sözü; boş vaxtda isə yalnız qısa ifadə (≤3 söz) dayanma sayılır
+function isStopCommand(text, busy) {
+  const words = normalizeWords(text);
+  const hasStop = words.some((w) => STOP_WORDS.includes(w));
+  if (!hasStop) return false;
+  return busy || words.length <= 3;
+}
+
+function speak(text) {
+  if (!$('chkSpeak').checked || !window.speechSynthesis || !text) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = cfg.lang;
+    const prefix = cfg.lang.slice(0, 2).toLowerCase();
+    const voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(prefix));
+    if (voice) u.voice = voice;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch (e) { /* səs yoxdur */ }
+}
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+let recActive = false;
+let pushToTalk = false;
+
+function startRecognition(isPushToTalk) {
+  if (!SR) { log('Səs tanıma bu brauzerdə yoxdur. Android-də Chrome istifadə et.', 'err'); return; }
+  if (recActive) return;
+  pushToTalk = isPushToTalk;
+  rec = new SR();
+  rec.lang = cfg.lang;
+  rec.interimResults = false;
+  rec.continuous = false;
+  rec.maxAlternatives = 1;
+  rec.onresult = (e) => {
+    const res = e.results[e.results.length - 1];
+    if (res && res.isFinal !== false) handleHeard(res[0].transcript, pushToTalk);
+  };
+  rec.onerror = (e) => {
+    if (e.error === 'not-allowed') { log('Mikrofon icazəsi verilmədi.', 'err'); $('chkListen').checked = false; }
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') log('Səs tanıma xətası: ' + e.error, 'err');
+  };
+  rec.onend = () => {
+    recActive = false;
+    updateMicButton();
+    if ($('chkListen').checked) setTimeout(() => { if ($('chkListen').checked && !recActive) startRecognition(false); }, 250);
+  };
+  try {
+    rec.start();
+    recActive = true;
+    updateMicButton();
+    keepAwake();
+  } catch (e) {
+    recActive = false;
+    log('Mikrofon başlamadı: ' + e.message, 'err');
+  }
+}
+
+function updateMicButton() {
+  const b = $('btnMic');
+  b.classList.toggle('listening', recActive);
+  b.textContent = recActive ? '🎙️ Dinləyirəm…' : '🎤 Danış';
+}
+
+function handleHeard(transcript, wasPushToTalk) {
+  let t = String(transcript || '').trim();
+  if (!t) return;
+  if (isStopCommand(t, agentBusy || !!manualTimer)) { log('Eşitdim: «' + t + '»', 'user'); emergencyStop('səsli əmr'); return; }
+  // Robotun öz səsini əmr kimi qəbul etmə
+  if (window.speechSynthesis && speechSynthesis.speaking) return;
+  if (!wasPushToTalk) {
+    const ww = String(cfg.wakeWord || '').trim().toLocaleLowerCase();
+    if (ww) {
+      const low = t.toLocaleLowerCase();
+      const i = low.indexOf(ww);
+      if (i < 0) return;
+      t = t.slice(i + ww.length).replace(/^[\s,.:!?-]+/, '').trim();
+      if (!t) return;
+    }
+  }
+  runTask(t);
+}
+
+// ====================== Əl ilə idarə ======================
+let manualTimer = null;
+function manualVector(dir) {
+  const sp = clamp(Number(cfg.speed) || DEFAULTS.speed, 60, 255);
+  const ts = clamp(Number(cfg.turnSpeed) || DEFAULTS.turnSpeed, 60, 255);
+  return { fwd: [sp, sp], back: [-sp, -sp], left: [-ts, ts], right: [ts, -ts] }[dir];
+}
+function startManual(dir) {
+  if (dir === 'stop') { emergencyStop(); return; }
+  if (!robotReady()) { log('Əvvəlcə robota qoşul.', 'err'); return; }
+  if (agentBusy) abortAgent('əl ilə idarəyə keçildi');
+  stopManual(false);
+  const v = manualVector(dir);
+  const tick = () => sendMotor(v[0], v[1], 400);
+  tick();
+  manualTimer = setInterval(tick, 250);
+}
+function stopManual(sendS = true) {
+  if (manualTimer) {
+    clearInterval(manualTimer);
+    manualTimer = null;
+    if (sendS) sendStop();
+  }
+}
+
+// ====================== Kalibrləmə ======================
+async function calibrate(l, r, ms, label) {
+  if (!robotReady()) { log('Əvvəlcə robota qoşul.', 'err'); return; }
+  if (agentBusy) { log('Əvvəlcə tapşırığı dayandır.', 'err'); return; }
+  log('Kalibrləmə: ' + label, 'act');
+  await sendMotor(l, r, ms);
+}
+
+// ====================== Simulyasiya (virtual robot) ======================
+// Virtual robot ESP32 firmware-i ilə eyni əmrləri (M / S / P) qəbul edir və tank kinematikası
+// ilə hərəkət edir. Parametrlər defolt kalibrləməyə uyğundur:
+// sürət 180 ≈ 25 sm/san, dönmə sürəti 170 × 600 ms ≈ 90°.
+const SIM = {
+  vmax: 40,        // 255 PWM-də tırtıl sürəti, sm/san
+  dead: 60,        // bundan aşağı PWM-də motor fırlanmır (L298N-dəki kimi)
+  track: 17.5,     // iki tırtıl arası məsafə, sm
+  radius: 12,      // robotun toqquşma radiusu, sm
+  camH: 12,        // kameranın yerdən hündürlüyü, sm
+  fov: (66 * Math.PI) / 180,
+  maxMs: 3000,     // firmware-dəki MAX_MS
+  start: { x: 50, y: 150, th: 0 },
+};
+const ROOM = { w: 400, h: 300 };   // virtual otaq: 4 × 3 metr
+const VW = 512, VH = 384, HOR = VH / 2;
+const FOCAL = VW / 2 / Math.tan(SIM.fov / 2);
+
+function hexToRgb(h) {
+  const n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+const WORLD = (() => {
+  const segs = [];
+  const wall = (x1, y1, x2, y2, color, h) => segs.push({ x1, y1, x2, y2, color, rgb: hexToRgb(color), h });
+  const box = (x, y, w, d, color, h) => {
+    wall(x, y, x + w, y, color, h);
+    wall(x + w, y, x + w, y + d, color, h);
+    wall(x + w, y + d, x, y + d, color, h);
+    wall(x, y + d, x, y, color, h);
+  };
+  wall(0, 0, ROOM.w, 0, '#8fb0d9', 250);               // şimal divarı — mavi
+  wall(ROOM.w, 0, ROOM.w, ROOM.h, '#d8c39a', 250);     // şərq divarı — bej
+  wall(ROOM.w, ROOM.h, 0, ROOM.h, '#9fcf94', 250);     // cənub divarı — yaşıl
+  wall(0, ROOM.h, 0, 0, '#c4c4c4', 250);               // qərb divarı — boz
+  wall(ROOM.w - 0.5, 170, ROOM.w - 0.5, 250, '#7a4a26', 200); // qəhvəyi qapı
+  box(230, 130, 40, 40, '#3b6fd6', 40);                // mavi qutu (düz qarşıda)
+  box(90, 210, 35, 35, '#e0b525', 45);                 // sarı qutu
+  return { segs, ball: { x: 330, y: 70, r: 10 } };     // qırmızı top
+})();
+
+const sim = {
+  x: SIM.start.x, y: SIM.start.y, th: SIM.start.th,
+  l: 0, r: 0, effL: 1, effR: 1,
+  moving: false, until: 0, lastTick: 0,
+  bumped: false, trail: [], frame: 0,
+};
+let simTimer = null;
+
+function normAngle(a) {
+  while (a > Math.PI) a -= 2 * Math.PI;
+  while (a <= -Math.PI) a += 2 * Math.PI;
+  return a;
+}
+
+function simStopMotors() {
+  sim.l = 0;
+  sim.r = 0;
+  sim.moving = false;
+}
+
+function simResetPose() {
+  simStopMotors();
+  sim.x = SIM.start.x;
+  sim.y = SIM.start.y;
+  sim.th = SIM.start.th;
+  sim.bumped = false;
+  sim.trail = [[sim.x, sim.y]];
+  simRedraw();
+}
+
+// ESP32 firmware-inin JS «əkizi»
+function simReceive(line) {
+  const s = String(line).trim();
+  const c = (s[0] || '').toUpperCase();
+  if (c === 'M') {
+    const n = s.slice(1).trim().split(/\s+/).map(Number);
+    if (n.length < 3 || n.some((v) => !Number.isFinite(v))) return;
+    const l = clamp(Math.round(n[0]), -255, 255);
+    const r = clamp(Math.round(n[1]), -255, 255);
+    const ms = clamp(Math.round(n[2]), 0, SIM.maxMs);
+    if (!ms || (!l && !r)) { simStopMotors(); simRedraw(); return; }
+    const noise = cfg.simNoise ? 0.05 : 0;
+    sim.effL = 1 + (Math.random() * 2 - 1) * noise;
+    sim.effR = 1 + (Math.random() * 2 - 1) * noise;
+    sim.l = l;
+    sim.r = r;
+    sim.until = performance.now() + ms;
+    sim.moving = true;
+    startSimLoop();
+  } else if (c === 'S') {
+    simStopMotors();
+    simRedraw();
+  } else if (c === 'P') {
+    log('Virtual robot cavab verdi: PONG ✅', 'sys');
+  }
+}
+
+function trackSpeed(pwm, eff) {
+  const a = Math.abs(pwm);
+  if (a <= SIM.dead) return 0;
+  return Math.sign(pwm) * ((a - SIM.dead) / (255 - SIM.dead)) * SIM.vmax * eff;
+}
+
+function distToSeg(px, py, s) {
+  const ex = s.x2 - s.x1, ey = s.y2 - s.y1;
+  const len2 = ex * ex + ey * ey;
+  const u = len2 ? clamp(((px - s.x1) * ex + (py - s.y1) * ey) / len2, 0, 1) : 0;
+  return Math.hypot(px - (s.x1 + u * ex), py - (s.y1 + u * ey));
+}
+
+function simCollides(x, y) {
+  if (!isVirtualView()) return false; // kamera rejimində virtual divar yoxdur
+  for (const s of WORLD.segs) if (distToSeg(x, y, s) < SIM.radius) return true;
+  const b = WORLD.ball;
+  return Math.hypot(x - b.x, y - b.y) < SIM.radius + b.r;
+}
+
+function simIntegrate(dt) {
+  const vl = trackSpeed(sim.l, sim.effL);
+  const vr = trackSpeed(sim.r, sim.effR);
+  const v = (vl + vr) / 2;              // irəli sürət
+  const w = (vl - vr) / SIM.track;      // fırlanma (müsbət = sağa, saat əqrəbi)
+  const mid = sim.th + (w * dt) / 2;
+  const nx = sim.x + v * Math.cos(mid) * dt;
+  const ny = sim.y + v * Math.sin(mid) * dt;
+  sim.th = normAngle(sim.th + w * dt);
+  if (v === 0) return;
+  if (simCollides(nx, ny)) {
+    if (!sim.bumped) log('💥 Virtual robot maneəyə dəydi və dayandı.', 'err');
+    sim.bumped = true;
+    simStopMotors();
+    return;
+  }
+  sim.bumped = false;
+  sim.x = nx;
+  sim.y = ny;
+  const last = sim.trail[sim.trail.length - 1];
+  if (!last || Math.hypot(nx - last[0], ny - last[1]) > 2) {
+    sim.trail.push([nx, ny]);
+    if (sim.trail.length > 4000) sim.trail.shift();
+  }
+}
+
+function startSimLoop() {
+  if (simTimer) return;
+  sim.lastTick = performance.now();
+  simTimer = setInterval(simTick, 20);
+}
+
+function simTick() {
+  const now = performance.now();
+  const prev = sim.lastTick;
+  sim.lastTick = now;
+  if (sim.moving) {
+    const dt = Math.max(0, Math.min(now, sim.until) - prev) / 1000;
+    if (dt > 0) simIntegrate(Math.min(dt, 0.1));
+    if (now >= sim.until) simStopMotors(); // firmware kimi: vaxt bitdi — dayan
+  }
+  sim.frame++;
+  drawMap();
+  if (isVirtualView() && (sim.frame % 3 === 0 || !sim.moving)) renderView();
+  updateSimStats();
+  if (!sim.moving) {
+    clearInterval(simTimer);
+    simTimer = null;
+  }
+}
+
+function simRedraw() {
+  drawMap();
+  if (isVirtualView()) renderView();
+  updateSimStats();
+}
+
+function updateSimStats() {
+  const deg = Math.round((sim.th * 180) / Math.PI);
+  $('simStats').textContent =
+    `x ${sim.x.toFixed(0)} · y ${sim.y.toFixed(0)} sm · ${deg}° · sol ${sim.l} / sağ ${sim.r} · ` +
+    (sim.moving ? 'hərəkətdə' : sim.bumped ? 'toqquşdu' : 'dayanıb');
+}
+
+function simMoveBall() {
+  for (let i = 0; i < 300; i++) {
+    const x = 30 + Math.random() * (ROOM.w - 60);
+    const y = 30 + Math.random() * (ROOM.h - 60);
+    const clear = WORLD.segs.every((s) => distToSeg(x, y, s) > 30);
+    if (clear && Math.hypot(x - sim.x, y - sim.y) > 80) {
+      WORLD.ball.x = x;
+      WORLD.ball.y = y;
+      break;
+    }
+  }
+  simRedraw();
+}
+
+// ---------- Robotun «gözü»: sadə 3D görüntü (raycasting) ----------
+let viewImg = null;
+const colDX = new Float32Array(VW), colDY = new Float32Array(VW), zbuf = new Float32Array(VW);
+
+function renderView() {
+  const g = $('view').getContext('2d');
+  if (!viewImg) viewImg = g.createImageData(VW, VH);
+  const d = viewImg.data;
+  const fx = Math.cos(sim.th), fy = Math.sin(sim.th);
+  const rx = -fy, ry = fx; // sağ tərəf
+  for (let x = 0; x < VW; x++) {
+    const k = (x + 0.5 - VW / 2) / FOCAL;
+    colDX[x] = fx + k * rx;
+    colDY[x] = fy + k * ry;
+  }
+  // Tavan
+  for (let i = 0; i < (HOR + 1) * VW * 4; i += 4) {
+    d[i] = 236; d[i + 1] = 233; d[i + 2] = 226; d[i + 3] = 255;
+  }
+  // Döşəmə: 50 × 50 sm plitələr (AI məsafəni bunlarla təxmin edə bilər)
+  for (let y = HOR + 1; y < VH; y++) {
+    const dist = (SIM.camH * FOCAL) / (y - HOR);
+    const shade = clamp(1.1 - dist / 700, 0.35, 1);
+    let i = y * VW * 4;
+    for (let x = 0; x < VW; x++, i += 4) {
+      const wx = sim.x + dist * colDX[x];
+      const wy = sim.y + dist * colDY[x];
+      const tile = (Math.floor(wx / 50) + Math.floor(wy / 50)) & 1;
+      d[i] = (tile ? 196 : 172) * shade;
+      d[i + 1] = (tile ? 164 : 142) * shade;
+      d[i + 2] = (tile ? 122 : 102) * shade;
+      d[i + 3] = 255;
+    }
+  }
+  g.putImageData(viewImg, 0, 0);
+
+  // Divarlar və qutular (uzaqdan yaxına çəkilir)
+  const hits = [];
+  for (let x = 0; x < VW; x++) {
+    const dX = colDX[x], dY = colDY[x];
+    hits.length = 0;
+    for (const s of WORLD.segs) {
+      const ex = s.x2 - s.x1, ey = s.y2 - s.y1;
+      const den = dX * ey - dY * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const ax = s.x1 - sim.x, ay = s.y1 - sim.y;
+      const t = (ax * ey - ay * ex) / den;   // irəli istiqamətdə dərinlik
+      const u = (ax * dY - ay * dX) / den;
+      if (t > 1 && u >= 0 && u <= 1) hits.push({ t, s });
+    }
+    hits.sort((a, b) => b.t - a.t);
+    let nearest = Infinity;
+    for (const h of hits) {
+      const s = h.s;
+      const top = HOR - ((s.h - SIM.camH) * FOCAL) / h.t;
+      const bottom = HOR + (SIM.camH * FOCAL) / h.t;
+      const side = Math.abs(s.x2 - s.x1) > Math.abs(s.y2 - s.y1) ? 1 : 0.82;
+      const shade = clamp(1.15 - h.t / 600, 0.45, 1) * side;
+      g.fillStyle = `rgb(${(s.rgb[0] * shade) | 0},${(s.rgb[1] * shade) | 0},${(s.rgb[2] * shade) | 0})`;
+      g.fillRect(x, top, 1, bottom - top);
+      const base = (4 * FOCAL) / h.t; // 4 sm tünd plintus
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.fillRect(x, bottom - base, 1, base);
+      nearest = Math.min(nearest, h.t);
+    }
+    zbuf[x] = nearest;
+  }
+
+  // Qırmızı top
+  const b = WORLD.ball;
+  const relX = b.x - sim.x, relY = b.y - sim.y;
+  const depth = relX * fx + relY * fy;
+  if (depth > 5) {
+    const lat = relX * rx + relY * ry;
+    const sx = VW / 2 + (lat / depth) * FOCAL;
+    const rad = (b.r * FOCAL) / depth;
+    const cy = HOR - ((b.r - SIM.camH) * FOCAL) / depth;
+    const x0 = Math.max(0, Math.floor(sx - rad)), x1 = Math.min(VW - 1, Math.ceil(sx + rad));
+    if (x1 >= x0) {
+      g.save();
+      g.beginPath();
+      let visible = false;
+      for (let x = x0; x <= x1; x++) {
+        if (zbuf[x] > depth) { g.rect(x, 0, 1, VH); visible = true; }
+      }
+      if (visible) {
+        g.clip();
+        g.fillStyle = 'rgba(0,0,0,0.25)';
+        g.beginPath();
+        g.ellipse(sx, HOR + (SIM.camH * FOCAL) / depth, rad, rad * 0.25, 0, 0, Math.PI * 2);
+        g.fill();
+        const grd = g.createRadialGradient(sx - rad * 0.35, cy - rad * 0.35, rad * 0.1, sx, cy, rad);
+        grd.addColorStop(0, '#ff8a80');
+        grd.addColorStop(0.5, '#e53935');
+        grd.addColorStop(1, '#8e1b1b');
+        g.fillStyle = grd;
+        g.beginPath();
+        g.arc(sx, cy, rad, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+    }
+  }
+}
+
+// ---------- Yuxarıdan xəritə ----------
+function drawMap() {
+  const c = $('map');
+  const g = c.getContext('2d');
+  const W = c.width, H = c.height;
+  const virt = isVirtualView();
+  let x0, y0, x1, y1;
+  if (virt) {
+    x0 = -15; y0 = -15; x1 = ROOM.w + 15; y1 = ROOM.h + 40;
+  } else {
+    x0 = Infinity; y0 = Infinity; x1 = -Infinity; y1 = -Infinity;
+    for (const [px, py] of sim.trail.concat([[sim.x, sim.y]])) {
+      x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py);
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const half = Math.max(160, (x1 - x0) / 2 + 60, ((y1 - y0) / 2 + 60) * (4 / 3));
+    x0 = cx - half; x1 = cx + half; y0 = cy - half * 0.75; y1 = cy + half * 0.75;
+  }
+  const sc = Math.min(W / (x1 - x0), H / (y1 - y0));
+  const ox = (W - (x1 - x0) * sc) / 2 - x0 * sc;
+  const oy = (H - (y1 - y0) * sc) / 2 - y0 * sc;
+  const P = (x, y) => [ox + x * sc, oy + y * sc];
+
+  g.fillStyle = '#12151b';
+  g.fillRect(0, 0, W, H);
+  if (virt) {
+    const [ax, ay] = P(0, 0);
+    g.fillStyle = '#1b1f27';
+    g.fillRect(ax, ay, ROOM.w * sc, ROOM.h * sc);
+  }
+  // 50 sm şəbəkə
+  g.strokeStyle = '#262b35';
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let gx = Math.ceil(x0 / 50) * 50; gx <= x1; gx += 50) { const [a] = P(gx, 0); g.moveTo(a, 0); g.lineTo(a, H); }
+  for (let gy = Math.ceil(y0 / 50) * 50; gy <= y1; gy += 50) { const [, bb] = P(0, gy); g.moveTo(0, bb); g.lineTo(W, bb); }
+  g.stroke();
+
+  if (virt) {
+    // Görmə sahəsi
+    const [rx0, ry0] = P(sim.x, sim.y);
+    g.fillStyle = 'rgba(79,140,255,0.13)';
+    g.beginPath();
+    g.moveTo(rx0, ry0);
+    const L = 150;
+    const [ax, ay] = P(sim.x + L * Math.cos(sim.th - SIM.fov / 2), sim.y + L * Math.sin(sim.th - SIM.fov / 2));
+    const [bx, by] = P(sim.x + L * Math.cos(sim.th + SIM.fov / 2), sim.y + L * Math.sin(sim.th + SIM.fov / 2));
+    g.lineTo(ax, ay);
+    g.lineTo(bx, by);
+    g.closePath();
+    g.fill();
+    // Divarlar, qapı, qutular
+    g.lineCap = 'round';
+    for (const s of WORLD.segs) {
+      const [a1, b1] = P(s.x1, s.y1), [a2, b2] = P(s.x2, s.y2);
+      g.strokeStyle = s.color;
+      g.lineWidth = s.h >= 200 ? 6 : 4;
+      g.beginPath();
+      g.moveTo(a1, b1);
+      g.lineTo(a2, b2);
+      g.stroke();
+    }
+    const [bx2, by2] = P(WORLD.ball.x, WORLD.ball.y);
+    g.fillStyle = '#e53935';
+    g.beginPath();
+    g.arc(bx2, by2, Math.max(4, WORLD.ball.r * sc), 0, Math.PI * 2);
+    g.fill();
+  } else {
+    const [sx, sy] = P(SIM.start.x, SIM.start.y);
+    g.strokeStyle = '#9aa1ad';
+    g.beginPath();
+    g.arc(sx, sy, 6, 0, Math.PI * 2);
+    g.stroke();
+  }
+
+  // Keçilən yol
+  if (sim.trail.length > 1) {
+    g.strokeStyle = 'rgba(79,140,255,0.75)';
+    g.lineWidth = 2;
+    g.beginPath();
+    sim.trail.forEach(([px, py], i) => { const [a, bb] = P(px, py); if (i) g.lineTo(a, bb); else g.moveTo(a, bb); });
+    g.stroke();
+  }
+
+  // Robot
+  const [rx1, ry1] = P(sim.x, sim.y);
+  g.save();
+  g.translate(rx1, ry1);
+  g.rotate(sim.th);
+  g.scale(sc, sc);
+  g.fillStyle = '#3a404d';
+  g.fillRect(-13, -12, 26, 5);  // sol tırtıl
+  g.fillRect(-13, 7, 26, 5);    // sağ tırtıl
+  g.fillStyle = sim.bumped ? '#ff5d5d' : '#4f8cff';
+  g.fillRect(-11, -7, 22, 14);
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.moveTo(12, 0);
+  g.lineTo(3, -5);
+  g.lineTo(3, 5);
+  g.closePath();
+  g.fill();
+  g.restore();
+
+  // Miqyas
+  g.fillStyle = '#9aa1ad';
+  g.font = '13px system-ui, sans-serif';
+  g.fillRect(12, H - 14, 50 * sc, 3);
+  g.fillText('50 sm', 12, H - 20);
+}
+
+// ---------- Rejim ----------
+function updateEnvWarning() {
+  const problems = [];
+  const needsCamera = !isVirtualView();
+  if (!window.isSecureContext && (!isSim() || needsCamera)) problems.push('Səhifə HTTPS üzərindən açılmayıb — Bluetooth və kamera işləməyəcək.');
+  if (!navigator.bluetooth && !isSim()) problems.push('Web Bluetooth yoxdur — real robot üçün Android-də Google Chrome lazımdır.');
+  if (!SR) problems.push('Səs tanıma yoxdur — mətnlə əmr verə bilərsən.');
+  $('envWarn').style.display = problems.length ? 'block' : 'none';
+  $('envWarn').textContent = problems.join(' ');
+}
+
+function applyMode() {
+  const simOn = isSim();
+  const virt = isVirtualView();
+  $('modeReal').classList.toggle('active', !simOn);
+  $('modeSim').classList.toggle('active', simOn);
+  $('simPanel').hidden = !simOn;
+  $('btnConnect').hidden = simOn;
+  $('btnCam').hidden = virt;
+  $('connRow').hidden = simOn && virt;
+  $('view').hidden = !virt;
+  $('cam').style.visibility = virt ? 'hidden' : '';
+  $('camEmpty').style.display = virt || camStream ? 'none' : '';
+  $('simSource').value = cfg.simSource;
+  $('simNoise').checked = !!cfg.simNoise;
+  $('simHint').textContent = virt
+    ? 'AI virtual otağın şəklini görür (yuxarıdakı görüntü). Sına: «qırmızı topu tap və yanına get». Mavi qutu düz qarşıdadır.'
+    : 'AI telefon kamerasını görür. Telefonu əlində tut və ekrandakı 👉 göstərişə uyğun tərpət; xəritə robotun gedəcəyi yolu göstərir.';
+  updateEnvWarning();
+  if (simOn) setPill('pillBle', 'Robot: virtual', 'on');
+  else setPill('pillBle', rxChar ? 'Robot: qoşulub' : 'Robot: yox', rxChar ? 'on' : '');
+  simRedraw();
+}
+
+function setMode(m) {
+  if (m === cfg.mode) return;
+  if (agentBusy || manualTimer) emergencyStop('rejim dəyişdi');
+  else sendStop();
+  cfg.mode = m;
+  saveCfg();
+  applyMode();
+  log(m === 'sim' ? 'Simulyasiya rejimi: əmrlər virtual robota gedir.' : 'Real robot rejimi: əmrlər Bluetooth ilə robota gedir.', 'sys');
+}
+
+// ====================== Düymələr ======================
+function setupUi() {
+  bindSettings();
+
+  $('btnConnect').addEventListener('click', connectBle);
+  $('btnCam').addEventListener('click', toggleCamera);
+  $('btnStop').addEventListener('click', () => emergencyStop('STOP düyməsi'));
+  $('btnSend').addEventListener('click', () => { const t = $('cmdText').value; $('cmdText').value = ''; runTask(t); });
+  $('cmdText').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('btnSend').click(); }
+  });
+  $('btnMic').addEventListener('click', () => {
+    if (recActive) { $('chkListen').checked = false; try { rec.stop(); } catch (e) {} }
+    else startRecognition(true);
+  });
+  $('chkListen').addEventListener('change', (e) => {
+    if (e.target.checked) {
+      const ww = String(cfg.wakeWord || '').trim();
+      log(ww ? `Daimi dinləmə açıqdır. Əmrdən əvvəl «${ww}» de.` : 'Daimi dinləmə açıqdır (oyandırma sözü yoxdur — hər cümlə əmrdir).', 'sys');
+      startRecognition(false);
+    } else if (recActive) {
+      try { rec.stop(); } catch (err) {}
+    }
+  });
+
+  document.querySelectorAll('.dpad [data-dir]').forEach((b) => {
+    const dir = b.dataset.dir;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (err) {} startManual(dir); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => b.addEventListener(ev, () => { if (dir !== 'stop') stopManual(true); }));
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+
+  $('calFwd').addEventListener('click', () => calibrate(cfg.speed, cfg.speed, 1000, '1 saniyə irəli'));
+  $('calRight').addEventListener('click', () => calibrate(cfg.turnSpeed, -cfg.turnSpeed, cfg.msPer90, '90° sağa'));
+  $('calLeft').addEventListener('click', () => calibrate(-cfg.turnSpeed, cfg.turnSpeed, cfg.msPer90, '90° sola'));
+  $('btnPing').addEventListener('click', async () => {
+    if (!robotReady()) { log('Robot qoşulmayıb.', 'err'); return; }
+    await sendLine('P');
+  });
+  $('btnForgetKey').addEventListener('click', () => {
+    cfg.apiKey = '';
+    $('s_apiKey').value = '';
+    saveCfg();
+    log('API açarı bu telefondan silindi.', 'sys');
+  });
+
+  // Rejim və simulyasiya
+  $('modeReal').addEventListener('click', () => setMode('real'));
+  $('modeSim').addEventListener('click', () => setMode('sim'));
+  $('simSource').addEventListener('change', (e) => {
+    if (agentBusy || manualTimer) emergencyStop('görüntü mənbəyi dəyişdi');
+    cfg.simSource = e.target.value;
+    saveCfg();
+    simResetPose();
+    applyMode();
+  });
+  $('simNoise').addEventListener('change', (e) => { cfg.simNoise = e.target.checked; saveCfg(); });
+  $('simReset').addEventListener('click', () => { if (agentBusy || manualTimer) emergencyStop('sıfırlama'); simResetPose(); });
+  $('simBall').addEventListener('click', simMoveBall);
+  simResetPose();
+  applyMode();
+
+  updateEnvWarning();
+
+  if (isSim()) log('Simulyasiya rejimi: robot hələ yoxdursa, hər şeyi virtual robotla sına. Əl ilə idarə API açarı olmadan da işləyir.', 'sys');
+  if (!cfg.apiKey) {
+    log('AI üçün: Ayarlar → API açarı, sonra əmr ver.', 'sys');
+  } else {
+    log(isSim() ? 'Hazıram. Əmr ver və ya əl ilə idarəni sına.' : 'Hazıram. Robota qoşul, kameranı aç və əmr ver.', 'sys');
+  }
+  if (window.speechSynthesis) speechSynthesis.getVoices(); // səsləri əvvəlcədən yüklə
+}
+
+// Test üçün (brauzer konsolu)
+window.__tankbot = { planMotor, parseReply, isStopCommand, normalizeWords, sim, WORLD, simReceive, get cfg() { return cfg; } };
+
+setupUi();
+</script>
+</body>
+</html>
